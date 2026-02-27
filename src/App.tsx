@@ -112,12 +112,18 @@ class Bullet {
   vy: number;
   radius: number = 4;
   color: string = '#3b82f6';
+  isEnemy: boolean;
 
-  constructor(x: number, y: number, vx: number = 0, vy: number = -BULLET_SPEED) {
+  constructor(x: number, y: number, vx: number = 0, vy: number = -BULLET_SPEED, isEnemy: boolean = false) {
     this.x = x;
     this.y = y;
     this.vx = vx;
     this.vy = vy;
+    this.isEnemy = isEnemy;
+    if (isEnemy) {
+      this.color = '#f87171'; // Reddish for enemy bullets
+      this.radius = 5;
+    }
   }
 
   update() {
@@ -146,6 +152,8 @@ class Enemy {
   type: EnemyType;
   color: string;
   scoreValue: number;
+  shootTimer: number = 0;
+  shootInterval: number;
 
   constructor(type: EnemyType, level: number) {
     this.type = type;
@@ -153,6 +161,9 @@ class Enemy {
     this.y = -50;
     
     const levelMultiplier = 1 + (level - 1) * 0.1;
+
+    // Randomize initial shoot timer so they don't all shoot at once
+    this.shootTimer = Math.random() * 100;
 
     switch (type) {
       case 'FAST':
@@ -162,6 +173,7 @@ class Enemy {
         this.health = 1;
         this.color = '#10b981'; // Emerald
         this.scoreValue = 150;
+        this.shootInterval = 150; // Faster enemies shoot less often or not at all? Let's give them a chance.
         break;
       case 'HEAVY':
         this.width = 100;
@@ -170,6 +182,7 @@ class Enemy {
         this.health = 3;
         this.color = '#f59e0b'; // Amber
         this.scoreValue = 300;
+        this.shootInterval = 80; // Heavy enemies shoot more often
         break;
       case 'BASIC':
       default:
@@ -179,12 +192,22 @@ class Enemy {
         this.health = 1;
         this.color = '#ef4444'; // Red
         this.scoreValue = 100;
+        this.shootInterval = 120;
         break;
     }
   }
 
   update() {
     this.y += this.speed;
+    this.shootTimer++;
+  }
+
+  canShoot(): boolean {
+    if (this.shootTimer >= this.shootInterval) {
+      this.shootTimer = 0;
+      return true;
+    }
+    return false;
   }
 
   draw(ctx: CanvasRenderingContext2D, images?: Record<string, HTMLImageElement | null>) {
@@ -288,6 +311,7 @@ export default function App() {
   const engineRef = useRef({
     player: { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT - 100, width: 80, height: 80, isInvincible: false, invincibilityTimer: 0, hasShield: false, hasTripleShot: false, tripleShotTimer: 0 },
     bullets: [] as Bullet[],
+    enemyBullets: [] as Bullet[],
     enemies: [] as Enemy[],
     powerUps: [] as PowerUp[],
     particles: [] as Particle[],
@@ -426,6 +450,41 @@ export default function App() {
       if (bullet.y < -20) engine.bullets.splice(bIdx, 1);
     });
 
+    // Enemy Bullets
+    engine.enemyBullets.forEach((bullet, bIdx) => {
+      bullet.update();
+      if (bullet.y > CANVAS_HEIGHT + 20) {
+        engine.enemyBullets.splice(bIdx, 1);
+        return;
+      }
+
+      // Collision with player
+      if (
+        !engine.player.isInvincible &&
+        bullet.x > engine.player.x &&
+        bullet.x < engine.player.x + engine.player.width &&
+        bullet.y > engine.player.y &&
+        bullet.y < engine.player.y + engine.player.height
+      ) {
+        engine.enemyBullets.splice(bIdx, 1);
+        if (engine.player.hasShield) {
+          engine.player.hasShield = false;
+          // Shield break explosion
+          for (let i = 0; i < 20; i++) {
+            engine.particles.push(new Particle(engine.player.x + engine.player.width / 2, engine.player.y + engine.player.height / 2, '#3b82f6'));
+          }
+        } else {
+          setStats(prev => {
+            const newLives = prev.lives - 1;
+            if (newLives <= 0) setGameState('GAMEOVER');
+            return { ...prev, lives: newLives };
+          });
+          engine.player.isInvincible = true;
+          engine.player.invincibilityTimer = INVINCIBILITY_DURATION;
+        }
+      }
+    });
+
     // 5. Enemies
     engine.enemySpawnTimer += deltaTime;
     const spawnInterval = Math.max(500, 2000 - (stats.level * 150));
@@ -439,6 +498,11 @@ export default function App() {
     engine.enemies.forEach((enemy, eIdx) => {
       enemy.update();
       
+      // Enemy shooting
+      if (enemy.canShoot()) {
+        engine.enemyBullets.push(new Bullet(enemy.x + enemy.width / 2, enemy.y + enemy.height, 0, 6, true));
+      }
+
       // Escape check
       if (enemy.y > CANVAS_HEIGHT) {
         engine.enemies.splice(eIdx, 1);
@@ -568,6 +632,7 @@ export default function App() {
 
     // Bullets
     engine.bullets.forEach(bullet => bullet.draw(ctx));
+    engine.enemyBullets.forEach(bullet => bullet.draw(ctx));
 
     // Player
     if (!engine.player.isInvincible || Math.floor(Date.now() / 100) % 2 === 0) {
@@ -701,6 +766,7 @@ export default function App() {
       ...engineRef.current,
       player: { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT - 100, width: 80, height: 80, isInvincible: false, invincibilityTimer: 0, hasShield: false, hasTripleShot: false, tripleShotTimer: 0 },
       bullets: [],
+      enemyBullets: [],
       enemies: [],
       powerUps: [],
       particles: [],
