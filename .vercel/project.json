@@ -1,1 +1,16 @@
-{"projectId":"prj_VQb0BS5WdpYrKTjPTOkws018eRgl","orgId":"team_pgorVC1T4Pj954NEOLVKh9WO","projectName":"tt-grammar"}
+{
+  "projectId": "prj_VQb0BS5WdpYrKTjPTOkws018eRgl",
+  "orgId": "team_pgorVC1T4Pj954NEOLVKh9WO",
+  "projectName": "tt-grammar",
+  "settings": {
+    "createdAt": 1771999975563,
+    "framework": "vite",
+    "devCommand": null,
+    "installCommand": null,
+    "buildCommand": null,
+    "outputDirectory": null,
+    "rootDirectory": null,
+    "directoryListing": false,
+    "nodeVersion": "24.x"
+  }
+}
